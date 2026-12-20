@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign Doc WebAssembly loader</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+    body { margin: 0; background: Canvas; color: CanvasText; }
+    main { max-width: 36rem; margin: 12vh auto 3rem; padding: 0 1.5rem; }
+    h1 { font-size: clamp(1.7rem, 5vw, 2.4rem); }
+    section { border: 1px solid GrayText; border-radius: 0.75rem; padding: 1.25rem; }
+    label { display: block; font-weight: 600; margin-bottom: 0.5rem; }
+    input { max-width: 100%; font: inherit; }
+    p, output { line-height: 1.55; }
+    output { display: block; margin-top: 1rem; overflow-wrap: anywhere; }
+    [hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Sign Doc WebAssembly loader</h1>
+    <section aria-label="WebAssembly file">
+      <p id="local-help" hidden>Choose <code>skiko.wasm</code> from the web build to compile it in this browser. Serve the build over local HTTP to initialize the Skiko runtime.</p>
+      <label for="wasm-file">Choose a WebAssembly file</label>
+      <input id="wasm-file" type="file" accept=".wasm,application/wasm">
+      <output id="status" for="wasm-file" role="status"></output>
+    </section>
+    <p id="app-link" hidden><a href="./index.html">Open Sign Doc</a></p>
+    <noscript><p>Enable JavaScript to load WebAssembly.</p></noscript>
+  </main>
+  <script>
+    const picker = document.getElementById("wasm-file");
+    const status = document.getElementById("status");
+    let latestRequest = 0;
+
+    async function load(message, operation) {
+      const request = ++latestRequest;
+      status.textContent = message;
+      try {
+        const result = await operation();
+        if (request === latestRequest) status.textContent = result;
+      } catch (error) {
+        if (request === latestRequest) status.textContent = `Unable to load WebAssembly. ${error.message}`;
+      }
+    }
+
+    picker.addEventListener("change", () => {
+      const file = picker.files[0];
+      if (!file) return;
+      load(`Compiling ${file.name}…`, async () => {
+        const module = await WebAssembly.compile(await file.arrayBuffer());
+        const exports = WebAssembly.Module.exports(module).length;
+        return `${file.name} compiled successfully. ${exports} exports.`;
+      });
+    });
+
+    if (location.protocol === "file:") {
+      document.getElementById("local-help").hidden = false;
+    } else {
+      document.getElementById("app-link").hidden = false;
+      load("Initializing skiko.wasm…", async () => {
+        const { awaitSkiko } = await import("./skiko.mjs");
+        const runtime = await awaitSkiko;
+        const exports = Object.keys(runtime.wasmExports).length;
+        return `skiko.wasm initialized successfully. ${exports} exports.`;
+      });
+    }
+  </script>
+</body>
+</html>
